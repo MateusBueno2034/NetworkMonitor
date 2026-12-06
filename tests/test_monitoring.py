@@ -31,7 +31,7 @@ def test_traffic():
 
 
 @pytest.mark.parametrize("kwargs", [
-    {"destination": "-a"}, {"interval": 2}, {"loss": 101},
+    {"destination": "-a"}, {"destination": 123}, {"interval": 2}, {"loss": 101},
     {"theme": "Outro"}, {"retention": 0}, {"latency": 0},
 ])
 def test_validation(kwargs):
