@@ -16,6 +16,9 @@ dev = ["pytest>=8,<10", "pyinstaller>=6.19,<7"]
 [project.gui-scripts]
 NetworkMonitor = "networkmonitor.ui:main"
 
+[tool.setuptools.package-data]
+networkmonitor = ["assets/*.ico"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 

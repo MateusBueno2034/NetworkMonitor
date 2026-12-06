@@ -1,0 +1,18 @@
+NetworkMonitor — avisos da distribuição portátil
+
+A licença MIT na raiz aplica-se ao NetworkMonitor.
+Os componentes de terceiros mantêm suas próprias condições.
+
+CPython: Python Software Foundation, incluindo avisos de bibliotecas
+do runtime e condições para Microsoft Distributable Code (Windows).
+Tcl/Tk: consulte os arquivos .terms.
+SQLite: domínio público, https://www.sqlite.org/copyright.html.
+PyInstaller: exceção de distribuição do bootloader em COPYING.txt.
+NumPy: o arquivo LICENSE.txt do wheel descreve OpenBLAS, LAPACK,
+bibliotecas GCC e a exceção de runtime aplicável.
+Matplotlib: licenças de fontes e recursos também acompanham mpl-data.
+Roboto: Copyright 2011 Google Inc. All Rights Reserved. Apache License 2.0.
+OpenSSL, zlib-ng, XZ Utils e Zstandard: avisos complementares do runtime.
+Tcl original: https://github.com/tcltk/tcl/tree/core-8-6-15.
+Roboto original: https://github.com/googlefonts/roboto.
+Para cada componente Python, consulte os textos da versão distribuída.
