@@ -433,6 +433,11 @@ class App(ctk.CTk):
                 self.after(80, self.close)
                 return
         self.quit()
+
+    def run(self) -> None:
+        self.update()
+        if not self.closing or (self.worker and self.worker.thread.is_alive()):
+            self.mainloop()
         self.destroy()
 
 
@@ -442,7 +447,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.demo:
         with tempfile.TemporaryDirectory(prefix="networkmonitor-demo-") as folder:
-            App(Path(folder), demo=True).mainloop()
+            App(Path(folder), demo=True).run()
     else:
-        App(DATA_DIR).mainloop()
+        App(DATA_DIR).run()
 
