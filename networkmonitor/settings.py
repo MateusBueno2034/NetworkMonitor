@@ -25,6 +25,8 @@ class Settings:
         ):
             if type(value) is not int or not minimum <= value <= maximum:
                 raise ValueError(f"Informe um inteiro entre {minimum} e {maximum}.")
+        if not isinstance(self.destination, str):
+            raise ValueError("Informe um endereço IP ou nome de host válido.")
         try:
             ip_address(self.destination)
         except ValueError:
