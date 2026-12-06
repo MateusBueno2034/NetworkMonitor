@@ -18,6 +18,8 @@ Monitor desktop de conectividade e tráfego para Windows x64. O NetworkMonitor a
 
 Na distribuição portátil, extraia todo o ZIP e execute **NetworkMonitor.exe**. Mantenha a pasta interna ao lado do executável. O ZIP tem um arquivo **.sha256** correspondente, verificável com **Get-FileHash -Algorithm SHA256** no PowerShell.
 
+O aplicativo requer o [Microsoft Visual C++ Redistributable v14 x64](https://learn.microsoft.com/pt-br/cpp/windows/latest-supported-vc-redist/). Se o runtime estiver ausente ou desatualizado, obtenha a versão atual diretamente da Microsoft. As DLLs do redistribuível são fornecidas pela instalação do runtime no Windows.
+
 Para executar a partir do código, use Python 3.11 ou superior e PowerShell na raiz do projeto.
 
 ```powershell
@@ -26,7 +28,19 @@ py -m venv .venv
 .venv/Scripts/python -m networkmonitor
 ```
 
-Acrescente **--demo** para abrir com dados fictícios em um diretório temporário. Para gerar a distribuição no Windows com Python x64, execute **.venv/Scripts/python scripts/build_windows.py**. A pasta **dist/** recebe o aplicativo, o ZIP e o SHA-256.
+Acrescente **--demo** para abrir com dados fictícios em um diretório temporário.
+
+Para compilar a distribuição Windows x64, crie um ambiente conda-forge com as versões abaixo. O NumPy desse canal usa os nomes padrão do runtime do Windows nas importações, e o ambiente fornece o OpenSSL corrigido. Mantenha o cache dos pacotes durante o build, pois o empacotador copia os avisos a partir dele.
+
+```powershell
+conda create -n networkmonitor-release --override-channels -c conda-forge "python=3.14.10" "openssl=3.5.10" "numpy=2.5.5" "libblas=*=*openblas" "libopenblas=*=pthreads*" pip
+conda activate networkmonitor-release
+python -m pip install -e '.[dev]'
+python -m pytest -q
+python scripts/build_windows.py
+```
+
+A pasta **dist/** recebe o aplicativo, o ZIP e o SHA-256.
 
 ## Tecnologias e arquitetura
 

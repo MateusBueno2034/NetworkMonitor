@@ -5,11 +5,11 @@ if (-not (Test-Path -LiteralPath $desktop -PathType Container)) {
 }
 $application = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../dist/NetworkMonitor/NetworkMonitor.exe')).Path
 $path = Join-Path $desktop 'NetworkMonitor.lnk'
-if (Test-Path -LiteralPath $path) {
-    throw "Já existe um atalho NetworkMonitor na Área de Trabalho."
-}
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortcut($path)
+if ((Test-Path -LiteralPath $path) -and $shortcut.TargetPath -ne $application) {
+    throw 'Já existe um atalho NetworkMonitor com outro destino.'
+}
 $shortcut.TargetPath = $application
 $shortcut.WorkingDirectory = Split-Path -Parent $application
 $shortcut.IconLocation = "$application,0"
