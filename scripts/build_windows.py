@@ -1,8 +1,11 @@
 """Build the Windows x64 bundle and copy upstream license notices."""
 import hashlib
 import importlib.metadata as metadata
+import json
 import platform
+import re
 import shutil
+import ssl
 import struct
 import subprocess
 import sys
@@ -20,6 +23,70 @@ LIBRARIES = (
     "fonttools", "kiwisolver", "numpy", "packaging", "pillow", "pyparsing",
     "python-dateutil", "tzdata", "pyinstaller",
 )
+VC_RUNTIME = re.compile(
+    r"(?:(?:vcruntime|msvcp|msvcr|concrt|vcomp|vcamp|vccorlib)\d.*|ucrtbase|api-ms-win-.*)\.dll",
+    re.I,
+)
+NOTICE_SUFFIXES = {"", ".apache", ".bsd", ".external", ".md", ".rst", ".terms", ".txt"}
+OPENSSL_MINIMUM = (3, 5, 10)
+
+
+def is_notice(path: Path) -> bool:
+    if path.anchor or ".." in path.parts or "__pycache__" in path.parts:
+        return False
+    return path.suffix.lower() in NOTICE_SUFFIXES and (
+        path.name.lower().startswith(("license", "copying", "authors", "notice"))
+        or any(part.endswith(".dist-info") for part in path.parts)
+        and "licenses" in path.parts
+    )
+
+
+def conda_packages(prefix: Path) -> list[dict]:
+    records = sorted((prefix / "conda-meta").glob("*.json"))
+    version = re.match(r"OpenSSL (\d+)\.(\d+)\.(\d+)", ssl.OPENSSL_VERSION)
+    if not records or not version or tuple(map(int, version.groups())) < OPENSSL_MINIMUM:
+        raise RuntimeError("Use o ambiente conda-forge de release documentado no README.")
+    return [json.loads(record.read_text(encoding="utf-8")) for record in records]
+
+
+def copy_native_notices(notices: Path, packages: list[dict]) -> None:
+    bundled = {file.name.casefold() for file in BUNDLE.rglob("*")
+               if file.suffix.lower() in {".dll", ".pyd"}}
+    for record in packages:
+        if not bundled.intersection(Path(file).name.casefold() for file in record["files"]):
+            continue
+        prefix = Path(record["link"]["source"]) / "info" / "licenses"
+        texts = [file for file in prefix.rglob("*") if file.is_file()]
+        if record["name"] == "libsqlite" and record.get("license") == "blessing":
+            # SQLite's public-domain dedication is referenced in Distribuicao.txt.
+            continue
+        if not texts:
+            raise RuntimeError(f"Avisos do pacote nativo ausentes no cache: {record['name']}")
+        folder = notices / f"{record['name']}-{record['version']}" / "conda"
+        for file in texts:
+            target = folder / file.relative_to(prefix)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(file, target)
+
+
+def verify_binaries() -> None:
+    import pefile
+
+    for file in BUNDLE.rglob("*"):
+        if file.suffix.lower() not in {".dll", ".pyd", ".exe"}:
+            continue
+        if VC_RUNTIME.fullmatch(file.name):
+            raise RuntimeError(f"Visual C++ Runtime incluído indevidamente: {file.name}")
+        with pefile.PE(str(file), fast_load=True) as binary:
+            directories = ("IMAGE_DIRECTORY_ENTRY_IMPORT", "IMAGE_DIRECTORY_ENTRY_DELAY_IMPORT")
+            binary.parse_data_directories(
+                directories=[pefile.DIRECTORY_ENTRY[name] for name in directories]
+            )
+            for kind in ("DIRECTORY_ENTRY_IMPORT", "DIRECTORY_ENTRY_DELAY_IMPORT"):
+                for item in getattr(binary, kind, ()):
+                    name = item.dll.decode("ascii")
+                    if VC_RUNTIME.fullmatch(name) and re.search(r"-[0-9a-f]{16,}\.dll$", name, re.I):
+                        raise RuntimeError(f"{file.name} requer uma cópia privada de {name}")
 
 
 def make_icon() -> None:
@@ -35,44 +102,42 @@ def make_icon() -> None:
     icon.save(ICON, sizes=[(size, size) for size in (16, 24, 32, 48, 64, 128, 256)])
 
 
-def copy_notices() -> None:
+def copy_notices(packages: list[dict]) -> None:
     notices = BUNDLE / "licenses"
     notices.mkdir(exist_ok=True)
     shutil.copy2(ROOT / "LICENSE", BUNDLE / "LICENSE")
     python = Path(sys.base_prefix)
-    shutil.copy2(python / "LICENSE.txt", notices / "CPython.txt")
-    for license_file in (python / "tcl").glob("*/license.terms"):
-        shutil.copy2(license_file, notices / f"{license_file.parent.name}.terms")
-    if not list(notices.glob("tcl*.terms")):
-        shutil.copy2(ROOT / "scripts/tcl-license.terms", notices / "Tcl.terms")
+    if (python / "LICENSE.txt").is_file():
+        shutil.copy2(python / "LICENSE.txt", notices / "CPython.txt")
+    copy_native_notices(notices, packages)
     for name in LIBRARIES:
         distribution = metadata.distribution(name)
         folder = notices / f"{name}-{distribution.version}"
         found = False
         for entry in distribution.files or ():
-            if not (entry.name.lower().startswith(("license", "copying", "authors", "notice"))
-                    or "license" in entry.parts or "licenses" in entry.parts):
+            if not is_notice(entry):
                 continue
-            if not distribution.locate_file(entry).is_file() or ".." in entry.parts:
+            if not distribution.locate_file(entry).is_file():
                 continue
             target = folder.joinpath(*entry.parts)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(distribution.locate_file(entry), target)
             found = True
-        if not found:
+        if not found and not (folder / "conda").is_dir():
             raise RuntimeError(f"Licença ausente na distribuição instalada de {name}")
     shutil.copy2(ROOT / "scripts/distribution-notices.txt", notices / "Distribuicao.txt")
-    for license_file in (ROOT / "scripts").glob("*-license.txt"):
-        shutil.copy2(license_file, notices / license_file.name)
+    shutil.copy2(ROOT / "scripts/roboto-license.txt", notices / "roboto-license.txt")
 
 
 def main() -> None:
     if sys.platform != "win32" or struct.calcsize("P") != 8 or platform.machine().upper() != "AMD64":
         raise SystemExit("Execute com Python x64 no Windows.")
+    packages = conda_packages(Path(sys.base_prefix))
     make_icon()
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
                     str(ROOT / "scripts/NetworkMonitor.spec")], cwd=ROOT, check=True)
-    copy_notices()
+    verify_binaries()
+    copy_notices(packages)
     version = metadata.version("NetworkMonitor")
     archive = Path(shutil.make_archive(str(DIST / f"NetworkMonitor-{version}-windows-x64"),
                                       "zip", DIST, BUNDLE.name))
